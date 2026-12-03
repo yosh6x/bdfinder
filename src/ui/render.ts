@@ -59,6 +59,8 @@ function renderResult(result: DocumentaryResult): HTMLElement {
   const cover = safeUrl(result.coverUrl);
   const link = safeUrl(p.externalUrl);
   const facts: [string, string | undefined][] = [
+    // Série et tome ne sont affichés que lorsque la source les fournit.
+    ...([["Série", result.series], ["Tome", result.volumeNumber]] as [string, string | undefined][]).filter(([, v]) => v),
     ["Auteurs", result.creators?.join(", ")],
     ["Éditeurs", result.publishers?.join(", ")],
     ["Première publication", result.firstPublicationYear?.toString()],
@@ -76,7 +78,7 @@ function renderResult(result: DocumentaryResult): HTMLElement {
     h(
       "div",
       { class: "result-body" },
-      h("h3", {}, result.title),
+      h("h3", {}, result.entityType === "series" ? `Série : ${result.title}` : result.title),
       result.description ? h("p", { class: "description" }, result.description) : null,
       h(
         "dl",

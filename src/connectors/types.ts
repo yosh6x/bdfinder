@@ -15,6 +15,10 @@ export interface DocumentaryResult {
   entityType: DocumentaryEntityType;
   title: string;
   description?: string;
+  /** Série à laquelle appartient le volume, si la source l'indique. */
+  series?: string;
+  /** Numéro de tome tel que donné par la source (peut être « 12 », « 3a »…). */
+  volumeNumber?: string;
   creators?: string[];
   publishers?: string[];
   /** Année de première publication connue de l'œuvre (pas de l'édition). */
