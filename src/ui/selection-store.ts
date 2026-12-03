@@ -1,4 +1,5 @@
 import type { DocumentaryResult } from "../connectors/types";
+import { guessMarket, type Market } from "../core/external-valuation";
 import { parseIsbn } from "../lib/normalize";
 import type { SelectedItem } from "../services/valuation/selection";
 import { CONDITIONS, type Condition } from "../services/valuation/types";
@@ -15,7 +16,13 @@ export interface StoredItem extends SelectedItem {
   subtitle?: string;
   /** ISBN connus de la source, proposés pour choisir l'édition. Jamais choisis automatiquement. */
   isbnSuggestions: string[];
+  series?: string;
+  volumeNumber?: string;
+  /** Marché supposé (pour choisir les sites externes de comparaison). */
+  market: Market;
 }
+
+const MARKETS: readonly Market[] = ["franco-belge", "comics", "inconnu"];
 
 const STORAGE_KEY = "bdfinder.selection.v1";
 
@@ -60,6 +67,9 @@ export class SelectionStore {
       externalUrl: result.provenance.externalUrl,
       subtitle: subtitle || undefined,
       isbnSuggestions: [...new Set((result.isbns ?? []).map((i) => parseIsbn(i)).filter((i): i is string => i !== null))],
+      series: result.series,
+      volumeNumber: result.volumeNumber,
+      market: guessMarket(result.languages),
     });
     this.commit();
   }
@@ -111,6 +121,9 @@ export class SelectionStore {
             isbnSuggestions: Array.isArray(entry.isbnSuggestions)
               ? entry.isbnSuggestions.filter((i: unknown): i is string => typeof i === "string")
               : [],
+            series: typeof entry.series === "string" ? entry.series : undefined,
+            volumeNumber: typeof entry.volumeNumber === "string" ? entry.volumeNumber : undefined,
+            market: MARKETS.includes(entry.market) ? (entry.market as Market) : "inconnu",
           });
         }
       }

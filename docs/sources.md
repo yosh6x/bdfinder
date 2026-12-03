@@ -30,3 +30,18 @@ Le registre complet, avec statut et remarque pour chaque source, est dans
 
 Ne jamais développer de scraping destiné à contourner une authentification, un
 abonnement, un mécanisme anti-robot ou des conditions contractuelles.
+
+## Liens de comparaison externes
+
+`src/core/external-valuation.ts` ajoute, sur chaque résultat et chaque BD
+sélectionnée, des liens vers la recherche de sites de référence (Bédéthèque,
+eBay ventes réussies, Catawiki, GoCollect, Heritage). Ce sont de simples liens
+sortants : aucune donnée n'est récupérée et rien n'entre dans l'estimation.
+
+- Choix des sites selon le marché deviné par la langue de la source (français →
+  franco-belge, anglais → comics) ; si la langue est inconnue, aucun site n'est
+  présenté comme « le plus fiable ».
+- Recherche préremplie avec série, tome et titre ; l'ISBN de l'exemplaire est
+  utilisé pour eBay quand il est saisi.
+- Les adresses de recherche ne sont pas des API documentées et peuvent changer :
+  à revérifier en cliquant (dernière mise à jour : 3 décembre 2026).

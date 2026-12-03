@@ -1,7 +1,9 @@
 import { getSource } from "../core/sources";
 import type { ItemEstimate, Range, SelectionEstimate } from "../services/valuation/selection";
 import { CONDITIONS, type Condition, type ConfidenceLevel } from "../services/valuation/types";
+import { toIsbn13 } from "../lib/normalize";
 import { h, safeUrl } from "./dom";
+import { renderExternalLinks } from "./external-links";
 import type { SelectionStore, StoredItem } from "./selection-store";
 
 /**
@@ -165,6 +167,10 @@ function renderItem(result: ItemEstimate, stored: StoredItem | undefined, store:
     ),
     h("p", { class: "muted small" }, suggestionsHint),
     outcome,
+    renderExternalLinks(
+      { title: item.title, series: stored?.series, volumeNumber: stored?.volumeNumber, isbn: toIsbn13(item.isbn ?? "") ?? undefined },
+      stored?.market ?? "inconnu",
+    ),
     h(
       "p",
       { class: "provenance" },
