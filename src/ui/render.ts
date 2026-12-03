@@ -97,15 +97,16 @@ function renderResult(result: DocumentaryResult): HTMLElement {
 }
 
 export function renderSourcesTable(container: HTMLElement): void {
+  // data-label sert à afficher l'intitulé de chaque cellule quand le tableau passe en cartes sur mobile.
   const rows = SOURCES.map((s) =>
     h(
       "tr",
       {},
-      h("td", {}, h("a", { href: s.website, target: "_blank", rel: "noopener noreferrer" }, s.name)),
-      h("td", {}, s.kind === "documentary" ? "Documentaire" : "Valorisation"),
-      h("td", {}, s.priority),
-      h("td", {}, h("span", { class: `status status-${s.status.toLowerCase()}` }, STATUS_LABELS[s.status])),
-      h("td", { class: "muted" }, s.note),
+      h("td", { class: "cell-name" }, h("a", { href: s.website, target: "_blank", rel: "noopener noreferrer" }, s.name)),
+      h("td", { "data-label": "Type" }, s.kind === "documentary" ? "Documentaire" : "Valorisation"),
+      h("td", { "data-label": "Priorité" }, s.priority),
+      h("td", { "data-label": "Statut" }, h("span", { class: `status status-${s.status.toLowerCase()}` }, STATUS_LABELS[s.status])),
+      h("td", { class: "muted cell-note" }, s.note),
     ),
   );
   container.replaceChildren(
@@ -114,7 +115,7 @@ export function renderSourcesTable(container: HTMLElement): void {
       { class: "table-scroll" },
       h(
         "table",
-        {},
+        { class: "sources-table" },
         h("thead", {}, h("tr", {}, ...["Source", "Type", "Priorité", "Statut", "Remarque"].map((t) => h("th", {}, t)))),
         h("tbody", {}, ...rows),
       ),
