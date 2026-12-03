@@ -1,0 +1,123 @@
+import type { DocumentaryResult } from "../connectors/types";
+import { getSource, SOURCES, type SourceStatus } from "../core/sources";
+import type { SearchResponse, SourceOutcome } from "../services/search";
+import { h, safeUrl } from "./dom";
+
+const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+
+const STATUS_LABELS: Record<SourceStatus, string> = {
+  AVAILABLE: "Disponible",
+  LIMITED: "Limitée",
+  PARTNERSHIP_REQUIRED: "Partenariat requis",
+  MANUAL_ONLY: "Consultation manuelle",
+  DISABLED: "Désactivée",
+};
+
+export function renderLoading(container: HTMLElement, sourceIds: readonly string[]): void {
+  container.replaceChildren(
+    h("p", { class: "muted" }, `Recherche en cours dans ${sourceIds.map((id) => getSource(id)?.name ?? id).join(", ")}…`),
+  );
+}
+
+export function renderResults(container: HTMLElement, response: SearchResponse): void {
+  const total = response.outcomes.reduce((n, o) => n + (o.status === "ok" ? o.results.length : 0), 0);
+  const header = h(
+    "p",
+    { class: "summary" },
+    `${total} résultat(s) pour « ${response.query.text} »`,
+    response.query.isbn ? ` (ISBN ${response.query.isbn})` : "",
+    ". Les résultats de chaque source sont présentés séparément et ne sont pas fusionnés.",
+  );
+  container.replaceChildren(header, ...response.outcomes.map(renderOutcome));
+}
+
+function renderOutcome(outcome: SourceOutcome): HTMLElement {
+  const source = getSource(outcome.sourceId);
+  const title = h("h2", {}, source?.name ?? outcome.sourceId);
+
+  if (outcome.status === "error") {
+    return h(
+      "section",
+      { class: "source-block error" },
+      title,
+      h("p", {}, `Source indisponible : ${outcome.message}. Les autres sources restent affichées.`),
+    );
+  }
+  if (outcome.results.length === 0) {
+    return h("section", { class: "source-block" }, title, h("p", { class: "muted" }, "Aucun résultat."));
+  }
+  return h(
+    "section",
+    { class: "source-block" },
+    title,
+    h("ul", { class: "result-list" }, ...outcome.results.map(renderResult)),
+  );
+}
+
+function renderResult(result: DocumentaryResult): HTMLElement {
+  const p = result.provenance;
+  const cover = safeUrl(result.coverUrl);
+  const link = safeUrl(p.externalUrl);
+  const facts: [string, string | undefined][] = [
+    ["Auteurs", result.creators?.join(", ")],
+    ["Éditeurs", result.publishers?.join(", ")],
+    ["Première publication", result.firstPublicationYear?.toString()],
+    ["Éditions recensées par la source", result.editionCount?.toString()],
+    ["ISBN", result.isbns?.slice(0, 3).join(", ")],
+    ["Langues", result.languages?.join(", ")],
+  ];
+
+  return h(
+    "li",
+    { class: "result" },
+    cover
+      ? h("img", { class: "cover", src: cover, alt: `Couverture : ${result.title}`, loading: "lazy" })
+      : h("div", { class: "cover placeholder", "aria-hidden": "true" }, "?"),
+    h(
+      "div",
+      { class: "result-body" },
+      h("h3", {}, result.title),
+      result.description ? h("p", { class: "description" }, result.description) : null,
+      h(
+        "dl",
+        {},
+        ...facts.flatMap(([label, value]) => [
+          h("dt", {}, label),
+          h("dd", { class: value ? undefined : "missing" }, value ?? "Non renseigné"),
+        ]),
+      ),
+      h(
+        "p",
+        { class: "provenance" },
+        `Source : ${p.sourceName} · ${p.externalId} · récupéré le ${dateFmt.format(new Date(p.retrievedAt))} · licence : ${p.license} · `,
+        link ? h("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "voir la fiche d'origine") : null,
+      ),
+    ),
+  );
+}
+
+export function renderSourcesTable(container: HTMLElement): void {
+  const rows = SOURCES.map((s) =>
+    h(
+      "tr",
+      {},
+      h("td", {}, h("a", { href: s.website, target: "_blank", rel: "noopener noreferrer" }, s.name)),
+      h("td", {}, s.kind === "documentary" ? "Documentaire" : "Valorisation"),
+      h("td", {}, s.priority),
+      h("td", {}, h("span", { class: `status status-${s.status.toLowerCase()}` }, STATUS_LABELS[s.status])),
+      h("td", { class: "muted" }, s.note),
+    ),
+  );
+  container.replaceChildren(
+    h(
+      "div",
+      { class: "table-scroll" },
+      h(
+        "table",
+        {},
+        h("thead", {}, h("tr", {}, ...["Source", "Type", "Priorité", "Statut", "Remarque"].map((t) => h("th", {}, t)))),
+        h("tbody", {}, ...rows),
+      ),
+    ),
+  );
+}

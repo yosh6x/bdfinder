@@ -1,0 +1,7 @@
+{
+  "search": [
+    { "id": "Q_FIXTURE_1", "label": "Personnage de test", "description": "personnage de bande dessinée", "concepturi": "http://www.wikidata.org/entity/Q_FIXTURE_1" },
+    { "id": "Q_FIXTURE_2", "label": "Sans description" },
+    { "label": "Sans identifiant" }
+  ]
+}

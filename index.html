@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="BDFinder : identifier, documenter et estimer des bandes dessinées, avec des sources et des dates traçables." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📚%3C/text%3E%3C/svg%3E" />
+    <title>BDFinder</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="./">BDFinder</a>
+        <nav>
+          <a href="#recherche">Recherche</a>
+          <a href="#sources">Sources</a>
+          <a href="#estimation">Estimation</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section id="recherche" class="hero">
+        <h1>Rechercher une bande dessinée, un auteur ou un illustrateur</h1>
+        <form id="search-form" role="search">
+          <label class="visually-hidden" for="q">Titre, série, auteur ou ISBN</label>
+          <input id="q" name="q" type="search" autocomplete="off" required minlength="2"
+                 placeholder="Titre, série, auteur, ISBN…" />
+          <button type="submit">Rechercher</button>
+        </form>
+        <p class="suggestions" id="suggestions"></p>
+      </section>
+
+      <section id="results" aria-live="polite"></section>
+
+      <section id="estimation" class="panel">
+        <h2>Estimation</h2>
+        <p>
+          Aucune source de ventes réalisées n'est encore intégrée. Tant qu'il n'existe pas
+          au moins trois ventes vérifiées de la même édition, BDFinder affiche
+          <strong>confiance : INSUFFISANT</strong> et ne produit aucun prix.
+        </p>
+        <p class="muted">Une estimation n'est jamais une garantie de prix de revente.</p>
+      </section>
+
+      <section id="sources" class="panel">
+        <h2>Registre des sources</h2>
+        <p class="muted">Statut de chaque source pour cette version statique du site.</p>
+        <div id="sources-table"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap muted">
+        Données documentaires : Wikidata (CC0), Open Library. Chaque résultat indique sa source et sa date de récupération.
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
