@@ -42,6 +42,10 @@ export class SelectionStore {
     return [...this.items.values()];
   }
 
+  get(key: string): StoredItem | undefined {
+    return this.items.get(key);
+  }
+
   has(key: string): boolean {
     return this.items.has(key);
   }

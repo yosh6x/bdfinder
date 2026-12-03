@@ -20,6 +20,22 @@ src/
 └── ui/              rendu DOM, séparé de la logique métier
 ```
 
+### Navigation
+
+Le site a quatre vues, choisies par le fragment de l'URL (`src/ui/router.ts`),
+sans serveur à configurer sur GitHub Pages :
+
+- `#/` Recherche : résultats compacts, albums regroupés sous leur série
+  (regroupement par source, jamais entre sources) ;
+- `#/album/<source>:<identifiant>` fiche d'un résultat : faits connus, manques
+  signalés, provenance, liens de cote externes ;
+- `#/selection` Ma sélection : estimation par BD et total ;
+- `#/sources` registre des sources.
+
+Sur téléphone (moins de 640 px), la navigation devient une barre d'onglets
+fixée en bas de l'écran, avec le nombre de BD sélectionnées. Les anciennes
+ancres `#estimation` et `#sources` restent comprises.
+
 ## Limites d'un site statique
 
 - **Pas de secret possible.** Tout ce qui est publié est lisible. Les sources à

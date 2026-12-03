@@ -63,8 +63,14 @@ export function renderEstimation(
 
   if (selection.counts.selected === 0) {
     container.replaceChildren(
-      h("h2", {}, "Estimation"),
-      h("p", {}, "Cochez « Estimer cette BD » sur un ou plusieurs résultats pour les estimer ici, une par une et au total."),
+      h("h1", { class: "view-title", tabindex: "-1" }, "Ma sélection"),
+      h(
+        "p",
+        {},
+        "Votre sélection est vide. Touchez « Estimer » sur un ou plusieurs résultats de la ",
+        h("a", { href: "#/" }, "recherche"),
+        " pour les estimer ici, une par une et au total.",
+      ),
       intro,
     );
     return;
@@ -77,7 +83,7 @@ export function renderEstimation(
   clear.addEventListener("click", () => store.clear());
 
   container.replaceChildren(
-    h("div", { class: "estimation-head" }, h("h2", {}, `Estimation de ${selection.counts.selected} BD`), clear),
+    h("div", { class: "estimation-head" }, h("h1", { class: "view-title", tabindex: "-1" }, `Ma sélection · ${selection.counts.selected} BD`), clear),
     intro,
     h("ol", { class: "selection-list" }, ...cards),
     // Le total n'a de sens qu'à partir de deux BD.
