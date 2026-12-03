@@ -41,6 +41,8 @@ export interface SearchQuery {
 export interface DocumentaryConnector {
   /** Doit correspondre à un identifiant du registre des sources. */
   readonly sourceId: string;
+  /** Délai maximal propre à la source (ms), si elle a besoin de plus que le délai par défaut. */
+  readonly timeoutMs?: number;
   search(query: SearchQuery, options?: { signal?: AbortSignal }): Promise<DocumentaryResult[]>;
 }
 
@@ -50,6 +52,10 @@ export class ConnectorError extends Error {
     readonly sourceId: string,
     message: string,
     override readonly cause?: unknown,
+    /** Vrai pour une erreur passagère (réseau, quota, 5xx) qui peut être réessayée. */
+    readonly retryable = false,
+    /** Délai demandé par la source avant un nouvel essai (en-tête Retry-After), en ms. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "ConnectorError";

@@ -31,9 +31,10 @@ export async function searchAll(
   const outcomes = await Promise.all(
     connectors.map(async (connector): Promise<SourceOutcome> => {
       const started = performance.now();
+      const connectorTimeout = connector.timeoutMs ?? timeoutMs;
       const signal = options.signal
-        ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
-        : AbortSignal.timeout(timeoutMs);
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(connectorTimeout)])
+        : AbortSignal.timeout(connectorTimeout);
       try {
         const results = await connector.search(query, { signal });
         return { sourceId: connector.sourceId, status: "ok", results, durationMs: performance.now() - started };
