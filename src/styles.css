@@ -195,6 +195,16 @@ dl.range .range-mid { color: var(--accent); }
 }
 body:has(.selection-bar:not([hidden])) .site-footer { padding-bottom: 96px; }
 
+.external-links { margin: 8px 0; font-size: 0.9rem; }
+.external-title { margin: 0 0 2px; font-weight: 600; }
+.external-links ul { list-style: none; margin: 0; padding: 0; }
+.external-links li { padding: 2px 0; overflow-wrap: anywhere; }
+.external-links a { display: inline-block; padding: 6px 0; font-weight: 600; }
+.badge {
+  display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem;
+  background: var(--border); color: var(--text); vertical-align: middle;
+}
+
 /* ---- Téléphone ---- */
 @media (max-width: 640px) {
   .site-header .wrap { min-height: 48px; gap: 8px; flex-wrap: nowrap; }

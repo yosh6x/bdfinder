@@ -2,6 +2,8 @@ import type { DocumentaryResult } from "../connectors/types";
 import { getSource, SOURCES, type SourceStatus } from "../core/sources";
 import type { SearchResponse, SourceOutcome } from "../services/search";
 import { h, safeUrl } from "./dom";
+import { guessMarket } from "../core/external-valuation";
+import { renderExternalLinks } from "./external-links";
 import { resultKey, type SelectionStore } from "./selection-store";
 
 const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
@@ -94,6 +96,10 @@ function renderResult(result: DocumentaryResult, selection: SelectionStore): HTM
         { class: "provenance" },
         `Source : ${p.sourceName} · ${p.externalId} · récupéré le ${dateFmt.format(new Date(p.retrievedAt))} · licence : ${p.license} · `,
         link ? h("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "voir la fiche d'origine") : null,
+      ),
+      renderExternalLinks(
+        { title: result.title, series: result.series, volumeNumber: result.volumeNumber },
+        guessMarket(result.languages),
       ),
       // Une série regroupe plusieurs albums : on estime un album, pas une série.
       result.entityType === "series" ? null : renderSelectToggle(result, selection),
