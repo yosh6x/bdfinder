@@ -17,8 +17,8 @@ Le registre complet, avec statut et remarque pour chaque source, est dans
 
 | Source | Point d'accès | Remarques |
 | --- | --- | --- |
-| Wikidata | `wbsearchentities` | CC0. Le type d'entité n'est pas encore déterminé (P31 à interroger). |
-| Open Library | `search.json` | Résultats au niveau « œuvre » : regroupent plusieurs éditions. |
+| Wikidata | `wbsearchentities` puis SPARQL (`query.wikidata.org`) | CC0. Seuls les BD et livres sont gardés (type établi par P31/P279*). Un personnage, une franchise ou une série renvoie aux volumes de la série (P179, tome en P1545). Jeux vidéo, films, séries TV et personnages sont exclus. Classes dans `src/connectors/wikidata/sparql.ts`. |
+| Open Library | `search.json` | Résultats au niveau « œuvre » : regroupent plusieurs éditions. Catalogue de livres uniquement, donc pas de filtrage de type nécessaire. |
 
 ## Ajouter une source
 

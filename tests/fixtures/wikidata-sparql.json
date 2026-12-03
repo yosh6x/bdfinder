@@ -1,0 +1,13 @@
+{
+  "head": { "vars": ["item", "itemLabel", "itemDescription", "series", "seriesLabel", "ord", "date", "isSeries"] },
+  "results": {
+    "bindings": [
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90002" }, "itemLabel": { "type": "literal", "value": "Tome deux" }, "series": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90000" }, "seriesLabel": { "type": "literal", "value": "Série de test" }, "ord": { "type": "literal", "value": "2" }, "date": { "type": "literal", "value": "1962-01-01T00:00:00Z" } },
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90001" }, "itemLabel": { "type": "literal", "value": "Tome un" }, "itemDescription": { "type": "literal", "value": "album de bande dessinée" }, "series": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90000" }, "seriesLabel": { "type": "literal", "value": "Série de test" }, "ord": { "type": "literal", "value": "1" }, "date": { "type": "literal", "value": "1961-01-01T00:00:00Z" } },
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90001" }, "itemLabel": { "type": "literal", "value": "Tome un" }, "series": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90009" }, "seriesLabel": { "type": "literal", "value": "Autre collection" } },
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90010" }, "itemLabel": { "type": "literal", "value": "Tome dix" }, "series": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90000" }, "seriesLabel": { "type": "literal", "value": "Série de test" }, "ord": { "type": "literal", "value": "10" } },
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90000" }, "itemLabel": { "type": "literal", "value": "Série de test" }, "series": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90000" }, "seriesLabel": { "type": "literal", "value": "Série de test" }, "isSeries": { "type": "literal", "datatype": "http://www.w3.org/2001/XMLSchema#boolean", "value": "true" } },
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q90020" }, "itemLabel": { "type": "literal", "value": "Q90020" } }
+    ]
+  }
+}
