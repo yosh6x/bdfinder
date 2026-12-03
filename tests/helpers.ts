@@ -7,13 +7,17 @@ export function fixture(name: string): unknown {
 }
 
 /** Faux fetch : enregistre les URL appelées et renvoie la réponse prévue. */
-export function mockFetch(respond: (url: string) => Response | Promise<Response>): FetchLike & { calls: string[] } {
+export function mockFetch(
+  respond: (url: string, init?: RequestInit) => Response | Promise<Response>,
+): FetchLike & { calls: string[]; inits: (RequestInit | undefined)[] } {
   const calls: string[] = [];
-  const fn = async (url: string) => {
+  const inits: (RequestInit | undefined)[] = [];
+  const fn = async (url: string, init?: RequestInit) => {
     calls.push(url);
-    return respond(url);
+    inits.push(init);
+    return respond(url, init);
   };
-  return Object.assign(fn, { calls });
+  return Object.assign(fn, { calls, inits });
 }
 
 export const jsonResponse = (body: unknown, status = 200) =>

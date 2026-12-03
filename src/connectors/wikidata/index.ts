@@ -1,12 +1,28 @@
 import { getSource } from "../../core/sources";
-import { asRecord, asString, fetchJson } from "../http";
-import type { DocumentaryConnector, DocumentaryResult, FetchLike, SearchQuery } from "../types";
+import { asRecord, asString, delay, fetchJson } from "../http";
+import { ConnectorError, type DocumentaryConnector, type DocumentaryResult, type FetchLike, type SearchQuery } from "../types";
 import { buildFilterQuery } from "./sparql";
 
 const SOURCE_ID = "wikidata";
 const API = "https://www.wikidata.org/w/api.php";
 const SPARQL = "https://query.wikidata.org/sparql";
 const ENTITY_PREFIX = "http://www.wikidata.org/entity/";
+
+/** Durée de conservation d'une recherche déjà faite. */
+const CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 50;
+/** Attente avant l'unique nouvel essai, si la source n'en impose pas. */
+const RETRY_DELAY_MS = 2000;
+/** Au-delà, on ne patiente pas : l'erreur est affichée. */
+const MAX_RETRY_DELAY_MS = 8000;
+
+export interface WikidataOptions {
+  language?: string;
+  /** Nombre d'éléments demandés à la recherche texte (moins = requête SPARQL plus légère). */
+  searchLimit?: number;
+  resultLimit?: number;
+  retryDelayMs?: number;
+}
 
 /**
  * Connecteur Wikidata, en deux temps :
@@ -16,25 +32,87 @@ const ENTITY_PREFIX = "http://www.wikidata.org/entity/";
  *     volumes de la série correspondante (voir ./sparql.ts).
  *
  * Le type d'entité vient des propriétés Wikidata, jamais de la description.
+ *
+ * Pour ménager les services Wikidata (CLAUDE.md §16, « respecter les quotas ») :
+ *  - les réponses sont gardées en mémoire 15 minutes, et une recherche identique
+ *    déjà en cours est partagée au lieu d'être relancée ;
+ *  - une seule requête SPARQL à la fois, envoyée en POST (pas de limite de longueur d'URL) ;
+ *  - une erreur passagère (réseau, 429, 5xx) est réessayée une seule fois, en
+ *    respectant l'en-tête Retry-After.
  */
 export class WikidataConnector implements DocumentaryConnector {
   readonly sourceId = SOURCE_ID;
+  /** Deux appels successifs et un éventuel nouvel essai : plus que le délai par défaut. */
+  readonly timeoutMs = 25_000;
+
+  private readonly language: string;
+  private readonly searchLimit: number;
+  private readonly resultLimit: number;
+  private readonly retryDelayMs: number;
+  private readonly cache = new Map<string, { at: number; results: DocumentaryResult[] }>();
+  private readonly inFlight = new Map<string, Promise<DocumentaryResult[]>>();
+  /** File d'attente : une seule requête SPARQL à la fois. */
+  private sparqlQueue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly fetchImpl: FetchLike = (input, init) => fetch(input, init),
     private readonly now: () => Date = () => new Date(),
-    private readonly language = "fr",
-    private readonly searchLimit = 20,
-    private readonly resultLimit = 200,
-  ) {}
+    options: WikidataOptions = {},
+  ) {
+    this.language = options.language ?? "fr";
+    this.searchLimit = options.searchLimit ?? 12;
+    this.resultLimit = options.resultLimit ?? 200;
+    this.retryDelayMs = options.retryDelayMs ?? RETRY_DELAY_MS;
+  }
 
   async search(query: SearchQuery, options: { signal?: AbortSignal } = {}): Promise<DocumentaryResult[]> {
-    const hitIds = await this.searchIds(query, options.signal);
+    const key = `${this.language}|${(query.isbn ?? query.text).trim().toLocaleLowerCase("fr")}`;
+    const cached = this.cache.get(key);
+    if (cached && this.now().getTime() - cached.at < CACHE_TTL_MS) return cached.results;
+
+    // Une recherche identique déjà en cours est réutilisée ; l'annulation de
+    // l'appelant n'interrompt que son attente, pas la requête partagée.
+    let pending = this.inFlight.get(key);
+    if (!pending) {
+      pending = this.fetchResults(query).finally(() => this.inFlight.delete(key));
+      this.inFlight.set(key, pending);
+    }
+    const results = await abortable(pending, options.signal);
+    this.remember(key, results);
+    return results;
+  }
+
+  private remember(key: string, results: DocumentaryResult[]): void {
+    this.cache.delete(key);
+    this.cache.set(key, { at: this.now().getTime(), results });
+    while (this.cache.size > CACHE_MAX_ENTRIES) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cache.delete(oldest);
+    }
+  }
+
+  private async fetchResults(query: SearchQuery): Promise<DocumentaryResult[]> {
+    // La requête partagée a son propre délai maximal, indépendant des appelants.
+    const signal = AbortSignal.timeout(this.timeoutMs);
+    const hitIds = await this.withRetry(() => this.searchIds(query, signal), signal);
     if (hitIds.length === 0) return [];
 
     const sparql = buildFilterQuery(hitIds, this.language, this.resultLimit);
-    const params = new URLSearchParams({ query: sparql, format: "json" });
-    const data = asRecord(await fetchJson(this.fetchImpl, SOURCE_ID, `${SPARQL}?${params}`, options.signal));
+    const body = new URLSearchParams({ query: sparql, format: "json" });
+    const data = asRecord(
+      await this.serialized(() =>
+        this.withRetry(
+          () =>
+            fetchJson(this.fetchImpl, SOURCE_ID, SPARQL, signal, {
+              method: "POST",
+              body,
+              accept: "application/sparql-results+json",
+            }),
+          signal,
+        ),
+      ),
+    );
     const bindings = asRecord(data?.results)?.bindings;
     const rows = (Array.isArray(bindings) ? bindings : []).flatMap((b) => {
       const row = parseRow(b);
@@ -60,6 +138,25 @@ export class WikidataConnector implements DocumentaryConnector {
         license: source?.license ?? "CC0 1.0",
       },
     }));
+  }
+
+  /** Un seul nouvel essai, et seulement pour une erreur passagère. */
+  private async withRetry<T>(call: () => Promise<T>, signal: AbortSignal): Promise<T> {
+    try {
+      return await call();
+    } catch (err) {
+      if (!(err instanceof ConnectorError) || !err.retryable) throw err;
+      const wait = err.retryAfterMs ?? this.retryDelayMs;
+      if (wait > MAX_RETRY_DELAY_MS) throw err;
+      await delay(wait, signal);
+      return call();
+    }
+  }
+
+  private serialized<T>(call: () => Promise<T>): Promise<T> {
+    const run = this.sparqlQueue.then(call, call);
+    this.sparqlQueue = run.catch(() => undefined);
+    return run;
   }
 
   private async searchIds(query: SearchQuery, signal?: AbortSignal): Promise<string[]> {
@@ -149,4 +246,24 @@ function orderRows(rows: Row[]): Row[] {
       (a.year ?? Number.POSITIVE_INFINITY) - (b.year ?? Number.POSITIVE_INFINITY) ||
       a.label.localeCompare(b.label, "fr"),
   );
+}
+
+/** Attend une promesse partagée, en rendant la main dès que le signal est annulé. */
+function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
 }

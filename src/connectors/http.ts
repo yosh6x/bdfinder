@@ -6,19 +6,32 @@ export async function fetchJson(
   sourceId: string,
   url: string,
   signal?: AbortSignal,
+  init: { method?: "GET" | "POST"; body?: URLSearchParams; accept?: string } = {},
 ): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetchImpl(url, { signal, headers: { Accept: "application/json" } });
+    // Seuls des en-têtes « simples » sont envoyés, pour éviter une requête CORS préalable.
+    response = await fetchImpl(url, {
+      signal,
+      method: init.method ?? "GET",
+      body: init.body,
+      headers: { Accept: init.accept ?? "application/json" },
+    });
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ConnectorError(sourceId, "Source injoignable (réseau ou CORS)", err);
+    if (isAbort(err)) throw err;
+    throw new ConnectorError(sourceId, "Source injoignable (réseau, CORS ou service surchargé)", err, true);
   }
   if (response.status === 429) {
-    throw new ConnectorError(sourceId, "Quota de requêtes atteint, réessayez plus tard");
+    throw new ConnectorError(
+      sourceId,
+      "Quota de requêtes atteint, réessayez plus tard",
+      undefined,
+      true,
+      parseRetryAfter(response.headers.get("Retry-After")),
+    );
   }
   if (!response.ok) {
-    throw new ConnectorError(sourceId, `Réponse HTTP ${response.status}`);
+    throw new ConnectorError(sourceId, `Réponse HTTP ${response.status}`, undefined, response.status >= 500);
   }
   try {
     return await response.json();
@@ -45,4 +58,33 @@ export function asStringArray(value: unknown): string[] | undefined {
 
 export function asNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function isAbort(err: unknown): boolean {
+  return err instanceof DOMException && (err.name === "AbortError" || err.name === "TimeoutError");
+}
+
+/** Convertit un en-tête Retry-After (secondes ou date HTTP) en millisecondes. */
+export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - now);
+}
+
+/** Attend `ms` millisecondes, en s'interrompant si le signal est annulé. */
+export function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }

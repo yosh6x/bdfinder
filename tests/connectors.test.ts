@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OpenLibraryConnector } from "../src/connectors/openlibrary";
+import { parseRetryAfter } from "../src/connectors/http";
 import { ConnectorError } from "../src/connectors/types";
 import { WikidataConnector } from "../src/connectors/wikidata";
 import { FIXED_NOW, fixture, jsonResponse, mockFetch } from "./helpers";
@@ -64,12 +65,16 @@ describe("WikidataConnector", () => {
     expect(fetch.calls).toHaveLength(2);
     expect(fetch.calls[0]).toContain("action=wbsearchentities");
     expect(fetch.calls[0]).toContain("origin=*");
-    const sparql = new URL(fetch.calls[1]!).searchParams.get("query") ?? "";
+    expect(fetch.calls[1]).toBe("https://query.wikidata.org/sparql");
+    expect(fetch.inits[1]?.method).toBe("POST");
+    const sparql = (fetch.inits[1]?.body as URLSearchParams).get("query") ?? "";
     expect(sparql).toContain("VALUES ?hit { wd:Q90100 wd:Q90000 }");
+    // Pas de P279* : il parcourt toute l'ontologie et fait échouer le service.
+    expect(sparql).not.toContain("P279*");
     expect(sparql).not.toContain("Q_INVALIDE");
     // Volumes de série, personnages → séries, et exclusion des jeux vidéo et films.
     expect(sparql).toContain("ps:P179");
-    expect(sparql).toContain("wdt:P674");
+    expect(sparql).toContain("^wdt:P674");
     expect(sparql).toContain("wd:Q7889");
     expect(sparql).toContain("wd:Q11424");
   });
@@ -104,15 +109,81 @@ describe("WikidataConnector", () => {
     expect(fetch.calls).toHaveLength(1);
   });
 
-  it("transforme une erreur réseau en ConnectorError", async () => {
+  const fast = { retryDelayMs: 0 };
+
+  it("transforme une erreur réseau persistante en ConnectorError après un seul nouvel essai", async () => {
     const fetch = mockFetch(() => Promise.reject(new TypeError("Failed to fetch")));
-    await expect(new WikidataConnector(fetch).search({ text: "x" })).rejects.toThrow("Source injoignable");
+    await expect(new WikidataConnector(fetch, FIXED_NOW, fast).search({ text: "x" })).rejects.toThrow("Source injoignable");
+    expect(fetch.calls).toHaveLength(2);
   });
 
   it("signale une erreur du service SPARQL sans inventer de résultat", async () => {
     const fetch = mockFetch((url) =>
       url.startsWith("https://query.wikidata.org/") ? jsonResponse({}, 500) : jsonResponse(fixture("wikidata-search.json")),
     );
-    await expect(new WikidataConnector(fetch).search({ text: "x" })).rejects.toThrow(ConnectorError);
+    await expect(new WikidataConnector(fetch, FIXED_NOW, fast).search({ text: "x" })).rejects.toThrow(ConnectorError);
+    // 1 recherche texte + 2 essais SPARQL.
+    expect(fetch.calls).toHaveLength(3);
+  });
+
+  it("réessaie une fois après un 429 puis réussit", async () => {
+    let sparqlCalls = 0;
+    const fetch = mockFetch((url) => {
+      if (!url.startsWith("https://query.wikidata.org/")) return jsonResponse(fixture("wikidata-search.json"));
+      sparqlCalls += 1;
+      return sparqlCalls === 1
+        ? new Response("", { status: 429, headers: { "Retry-After": "0" } })
+        : jsonResponse(fixture("wikidata-sparql.json"));
+    });
+    const results = await new WikidataConnector(fetch, FIXED_NOW, fast).search({ text: "test" });
+    expect(results).toHaveLength(4);
+    expect(sparqlCalls).toBe(2);
+  });
+
+  it("ne réessaie pas une erreur définitive (4xx)", async () => {
+    const fetch = mockFetch(() => jsonResponse({}, 400));
+    await expect(new WikidataConnector(fetch, FIXED_NOW, fast).search({ text: "x" })).rejects.toThrow("HTTP 400");
+    expect(fetch.calls).toHaveLength(1);
+  });
+
+  it("n'attend pas un Retry-After trop long", async () => {
+    const fetch = mockFetch(() => new Response("", { status: 429, headers: { "Retry-After": "120" } }));
+    await expect(new WikidataConnector(fetch, FIXED_NOW, fast).search({ text: "x" })).rejects.toThrow("Quota");
+    expect(fetch.calls).toHaveLength(1);
+  });
+
+  it("met en cache une recherche réussie, sans tenir compte de la casse", async () => {
+    const fetch = mockFetch(respond);
+    const connector = new WikidataConnector(fetch, FIXED_NOW, fast);
+    const first = await connector.search({ text: "Astérix" });
+    const second = await connector.search({ text: " astérix " });
+    expect(second).toEqual(first);
+    expect(fetch.calls).toHaveLength(2);
+  });
+
+  it("ne met pas en cache un échec", async () => {
+    let fail = true;
+    const fetch = mockFetch((url) => (fail ? jsonResponse({}, 400) : respond(url)));
+    const connector = new WikidataConnector(fetch, FIXED_NOW, fast);
+    await expect(connector.search({ text: "test" })).rejects.toThrow();
+    fail = false;
+    expect(await connector.search({ text: "test" })).toHaveLength(4);
+  });
+
+  it("partage une recherche identique déjà en cours", async () => {
+    const fetch = mockFetch(respond);
+    const connector = new WikidataConnector(fetch, FIXED_NOW, fast);
+    const [a, b] = await Promise.all([connector.search({ text: "test" }), connector.search({ text: "test" })]);
+    expect(a).toEqual(b);
+    expect(fetch.calls).toHaveLength(2);
+  });
+});
+
+describe("parseRetryAfter", () => {
+  it("lit les secondes et les dates HTTP", () => {
+    expect(parseRetryAfter("3")).toBe(3000);
+    expect(parseRetryAfter("Thu, 03 Dec 2026 22:00:10 GMT", Date.parse("2026-12-03T22:00:00Z"))).toBe(10_000);
+    expect(parseRetryAfter(null)).toBeUndefined();
+    expect(parseRetryAfter("bientôt")).toBeUndefined();
   });
 });

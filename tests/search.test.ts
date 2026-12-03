@@ -29,6 +29,16 @@ describe("searchAll", () => {
     const res = await searchAll([ok, hanging], "tintin", { timeoutMs: 20 });
     expect(res.outcomes[1]).toMatchObject({ status: "error", message: "Délai dépassé" });
   });
+
+  it("respecte le délai propre à une source", async () => {
+    const slowButAllowed: DocumentaryConnector = {
+      sourceId: "wikidata",
+      timeoutMs: 200,
+      search: () => new Promise((resolve) => setTimeout(() => resolve([]), 40)),
+    };
+    const res = await searchAll([slowButAllowed], "tintin", { timeoutMs: 20 });
+    expect(res.outcomes[0]?.status).toBe("ok");
+  });
 });
 
 describe("buildQuery", () => {
