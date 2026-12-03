@@ -2,11 +2,9 @@ import type { DocumentaryResult } from "../connectors/types";
 import { getSource, SOURCES, type SourceStatus } from "../core/sources";
 import type { SearchResponse, SourceOutcome } from "../services/search";
 import { h, safeUrl } from "./dom";
-import { guessMarket } from "../core/external-valuation";
-import { renderExternalLinks } from "./external-links";
 import { resultKey, type SelectionStore } from "./selection-store";
+import { routeHref } from "./router";
 
-const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 
 const STATUS_LABELS: Record<SourceStatus, string> = {
   AVAILABLE: "Disponible",
@@ -22,100 +20,157 @@ export function renderLoading(container: HTMLElement, sourceIds: readonly string
   );
 }
 
+/** « 1 résultat », « 3 résultats » : évite les « (s) ». */
+export function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${n} ${n > 1 ? pluralForm : singular}`;
+}
+
 export function renderResults(container: HTMLElement, response: SearchResponse, selection: SelectionStore): void {
   const total = response.outcomes.reduce((n, o) => n + (o.status === "ok" ? o.results.length : 0), 0);
   const header = h(
-    "p",
+    "div",
     { class: "summary" },
-    `${total} résultat(s) pour « ${response.query.text} »`,
-    response.query.isbn ? ` (ISBN ${response.query.isbn})` : "",
-    ". Les résultats de chaque source sont présentés séparément et ne sont pas fusionnés.",
+    h(
+      "p",
+      { class: "summary-count" },
+      `${plural(total, "résultat")} pour « ${response.query.text} »`,
+      response.query.isbn ? ` (ISBN ${response.query.isbn})` : "",
+    ),
+    h("p", { class: "muted small" }, "Chaque source est affichée séparément, sans fusion des résultats."),
   );
   container.replaceChildren(header, ...response.outcomes.map((o) => renderOutcome(o, selection)));
 }
 
 function renderOutcome(outcome: SourceOutcome, selection: SelectionStore): HTMLElement {
   const source = getSource(outcome.sourceId);
-  const title = h("h2", {}, source?.name ?? outcome.sourceId);
+  const name = source?.name ?? outcome.sourceId;
 
   if (outcome.status === "error") {
     return h(
       "section",
       { class: "source-block error" },
-      title,
+      h("h2", {}, name),
       h("p", {}, `Source indisponible : ${outcome.message}. Les autres sources restent affichées.`),
     );
   }
   if (outcome.results.length === 0) {
-    return h("section", { class: "source-block" }, title, h("p", { class: "muted" }, "Aucun résultat."));
+    return h("section", { class: "source-block" }, h("h2", {}, name), h("p", { class: "muted" }, "Aucun résultat."));
   }
   return h(
     "section",
     { class: "source-block" },
-    title,
-    h("ul", { class: "result-list" }, ...outcome.results.map((r) => renderResult(r, selection))),
+    h("h2", {}, name, h("span", { class: "source-count" }, plural(outcome.results.length, "résultat"))),
+    ...groupBySeries(outcome.results).map((g) => renderGroup(g, selection)),
   );
 }
 
-function renderResult(result: DocumentaryResult, selection: SelectionStore): HTMLElement {
-  const p = result.provenance;
+interface ResultGroup {
+  /** Nom de la série telle que donnée par la source ; absent pour les résultats isolés. */
+  series?: string;
+  /** Fiche de la série elle-même, si la source l'a renvoyée. */
+  seriesResult?: DocumentaryResult;
+  items: DocumentaryResult[];
+}
+
+/**
+ * Regroupe les albums sous leur série, dans l'ordre d'arrivée de la source.
+ * Le regroupement se fait sur le nom de série donné par la même source :
+ * rien n'est déduit ni fusionné entre sources.
+ */
+export function groupBySeries(results: readonly DocumentaryResult[]): ResultGroup[] {
+  const groups: ResultGroup[] = [];
+  const bySeries = new Map<string, ResultGroup>();
+  const groupFor = (series: string): ResultGroup => {
+    let g = bySeries.get(series);
+    if (!g) {
+      g = { series, items: [] };
+      bySeries.set(series, g);
+      groups.push(g);
+    }
+    return g;
+  };
+  for (const r of results) {
+    if (r.entityType === "series") groupFor(r.title).seriesResult = r;
+    else if (r.series) groupFor(r.series).items.push(r);
+    else groups.push({ items: [r] });
+  }
+  return groups;
+}
+
+function renderGroup(group: ResultGroup, selection: SelectionStore): HTMLElement {
+  const list = h("ul", { class: "result-list" }, ...group.items.map((r) => renderResult(r, selection, group.series !== undefined)));
+  if (group.series === undefined) return list;
+
+  const s = group.seriesResult;
+  const link = safeUrl(s?.provenance.externalUrl);
+  return h(
+    "div",
+    { class: "series-group" },
+    h(
+      "div",
+      { class: "series-head" },
+      h("h3", {}, h("span", { class: "series-kicker" }, "Série"), group.series),
+      s?.description ? h("p", { class: "description" }, s.description) : null,
+      h(
+        "p",
+        { class: "muted small" },
+        group.items.length ? plural(group.items.length, "album trouvé", "albums trouvés") : "Aucun album de la série dans ces résultats",
+        link ? " · " : "",
+        link ? h("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "fiche de la série") : null,
+      ),
+    ),
+    group.items.length ? list : null,
+  );
+}
+
+function renderResult(result: DocumentaryResult, selection: SelectionStore, inSeries: boolean): HTMLElement {
   const cover = safeUrl(result.coverUrl);
-  const link = safeUrl(p.externalUrl);
-  const facts: [string, string | undefined][] = [
-    // Série et tome ne sont affichés que lorsque la source les fournit.
-    ...([["Série", result.series], ["Tome", result.volumeNumber]] as [string, string | undefined][]).filter(([, v]) => v),
-    ["Auteurs", result.creators?.join(", ")],
-    ["Éditeurs", result.publishers?.join(", ")],
-    ["Première publication", result.firstPublicationYear?.toString()],
-    ["Éditions recensées par la source", result.editionCount?.toString()],
-    ["ISBN", result.isbns?.slice(0, 3).join(", ")],
-    ["Langues", result.languages?.join(", ")],
-  ];
+  const href = routeHref({ view: "album", key: resultKey(result) });
+
+  // Ligne de résumé : uniquement les informations connues. Le détail (et les manques) est dans la fiche.
+  const meta = [
+    inSeries ? undefined : result.series,
+    // Dans une série, le numéro de tome est déjà dans la vignette.
+    !inSeries && result.volumeNumber ? `Tome ${result.volumeNumber}` : undefined,
+    result.firstPublicationYear?.toString(),
+    result.creators?.slice(0, 2).join(", "),
+    result.publishers?.[0],
+  ].filter(Boolean);
+
+  const visual = cover
+    ? h("img", { class: "cover", src: cover, alt: "", loading: "lazy" })
+    : inSeries && result.volumeNumber
+      ? h("div", { class: "cover tome", "aria-hidden": "true" }, h("small", {}, "T."), result.volumeNumber)
+      : h("div", { class: "cover placeholder", "aria-hidden": "true" }, "?");
 
   return h(
     "li",
     { class: "result" },
-    cover
-      ? h("img", { class: "cover", src: cover, alt: `Couverture : ${result.title}`, loading: "lazy" })
-      : h("div", { class: "cover placeholder", "aria-hidden": "true" }, "?"),
     h(
-      "div",
-      { class: "result-body" },
-      h("h3", {}, result.entityType === "series" ? `Série : ${result.title}` : result.title),
-      result.description ? h("p", { class: "description" }, result.description) : null,
+      "a",
+      { class: "result-link", href },
+      visual,
       h(
-        "dl",
-        {},
-        ...facts.flatMap(([label, value]) => [
-          h("dt", {}, label),
-          h("dd", { class: value ? undefined : "missing" }, value ?? "Non renseigné"),
-        ]),
+        "span",
+        { class: "result-title" },
+        h("h3", {}, result.title),
+        meta.length ? h("span", { class: "result-meta" }, meta.join(" · ")) : null,
       ),
-      h(
-        "p",
-        { class: "provenance" },
-        `Source : ${p.sourceName} · ${p.externalId} · récupéré le ${dateFmt.format(new Date(p.retrievedAt))} · licence : ${p.license} · `,
-        link ? h("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "voir la fiche d'origine") : null,
-      ),
-      renderExternalLinks(
-        { title: result.title, series: result.series, volumeNumber: result.volumeNumber },
-        guessMarket(result.languages),
-      ),
-      // Une série regroupe plusieurs albums : on estime un album, pas une série.
-      result.entityType === "series" ? null : renderSelectToggle(result, selection),
     ),
+    // Une série regroupe plusieurs albums : on estime un album, pas une série.
+    result.entityType === "series" ? null : renderSelectToggle(result, selection),
   );
 }
 
-function renderSelectToggle(result: DocumentaryResult, selection: SelectionStore): HTMLElement {
+export function renderSelectToggle(result: DocumentaryResult, selection: SelectionStore, label = "Estimer"): HTMLElement {
   const key = resultKey(result);
-  const checkbox = h("input", { type: "checkbox", "data-select-key": key });
+  const checkbox = h("input", { type: "checkbox", "data-select-key": key, "aria-label": `Estimer « ${result.title} »` });
   checkbox.checked = selection.has(key);
   checkbox.addEventListener("change", () => {
     if (checkbox.checked) selection.add(result);
     else selection.remove(key);
   });
-  return h("label", { class: "select-toggle" }, checkbox, "Estimer cette BD");
+  return h("label", { class: "select-toggle" }, checkbox, h("span", { "aria-hidden": "true" }, label));
 }
 
 /** Remet les cases à cocher des résultats en accord avec la sélection. */
