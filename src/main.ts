@@ -41,19 +41,25 @@ async function runSearch(text: string): Promise<void> {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  // Ferme le clavier virtuel sur téléphone pour laisser voir les résultats.
+  input.blur();
   void runSearch(input.value);
 });
 
 suggestions.append(
-  "Suggestions : ",
-  ...SUGGESTIONS.flatMap((label, i) => {
-    const button = h("button", { type: "button", class: "chip" }, label);
-    button.addEventListener("click", () => {
-      input.value = label;
-      void runSearch(label);
-    });
-    return i === 0 ? [button] : [" ", button];
-  }),
+  h("span", { class: "suggestions-label" }, "Suggestions :"),
+  h(
+    "div",
+    { class: "chips" },
+    ...SUGGESTIONS.map((label) => {
+      const button = h("button", { type: "button", class: "chip" }, label);
+      button.addEventListener("click", () => {
+        input.value = label;
+        void runSearch(label);
+      });
+      return button;
+    }),
+  ),
 );
 
 renderSourcesTable(document.querySelector<HTMLElement>("#sources-table")!);
