@@ -36,3 +36,17 @@ function isValidIsbn10(isbn: string): boolean {
   }
   return sum % 11 === 0;
 }
+
+/**
+ * Convertit un ISBN valide (10 ou 13) en ISBN-13, forme canonique utilisée
+ * pour identifier une édition. Renvoie null si l'ISBN est invalide.
+ */
+export function toIsbn13(input: string): string | null {
+  const isbn = parseIsbn(input);
+  if (!isbn) return null;
+  if (isbn.length === 13) return isbn;
+  const body = `978${isbn.slice(0, 9)}`;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(body[i]) * (i % 2 === 0 ? 1 : 3);
+  return `${body}${(10 - (sum % 10)) % 10}`;
+}
