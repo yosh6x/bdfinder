@@ -40,3 +40,30 @@ Chaque vente écartée est conservée avec la raison de son exclusion.
 
 Ces seuils sont un point de départ et devront être calibrés sur un jeu de
 ventes réelles vérifiées.
+
+## Estimation d'une sélection (plusieurs BD)
+
+Code : `src/services/valuation/selection.ts`. Tests : `tests/selection.test.ts`.
+
+- Chaque BD sélectionnée doit d'abord être **identifiée à l'édition près** :
+  l'utilisateur indique l'ISBN de son exemplaire (les ISBN connus de la source
+  sont proposés, jamais choisis à sa place). Identifiant d'édition :
+  `isbn:<ISBN-13>` (un ISBN-10 est converti). Sans ISBN valide : « Édition non
+  identifiée », aucune estimation.
+- Chaque BD passe ensuite par le moteur ci-dessus, avec l'état choisi.
+- **Total** : somme des valeurs basses, centrales, hautes, vente rapide et
+  collectionneur des seules BD estimées. Une BD non estimée n'est jamais comptée
+  pour zéro ni pour un prix supposé : le total est alors marqué **partiel** et
+  indique combien de BD sont estimées et combien ne le sont pas.
+- Confiance du total : celle de la BD estimée la moins fiable ; INSUFFISANT si
+  aucune n'est estimée (aucun total n'est alors affiché).
+- Limite connue : additionner des quartiles donne une fourchette prudente
+  (plus large que la fourchette réelle de la somme). Acceptable en v0.1.
+- Limite connue : un même ISBN couvre parfois plusieurs tirages, et les albums
+  antérieurs à 1972 n'ont pas d'ISBN. Il faudra un autre identifiant d'édition
+  (BDGest, GCD) pour ces cas.
+
+## Données de ventes
+
+`src/data/sales.ts` est **vide** : aucune source de prix n'est intégrée. Toute
+vente ajoutée doit être réelle, réalisée, vérifiée, avec source, URL et date.

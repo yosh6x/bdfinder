@@ -3,9 +3,13 @@ import { OpenLibraryConnector } from "./connectors/openlibrary";
 import type { DocumentaryConnector } from "./connectors/types";
 import { WikidataConnector } from "./connectors/wikidata";
 import { getSource } from "./core/sources";
+import { VERIFIED_SALES } from "./data/sales";
 import { searchAll } from "./services/search";
+import { estimateSelection } from "./services/valuation/selection";
 import { h } from "./ui/dom";
-import { renderLoading, renderResults, renderSourcesTable } from "./ui/render";
+import { renderEstimation } from "./ui/estimation";
+import { renderLoading, renderResults, renderSourcesTable, syncSelectToggles } from "./ui/render";
+import { SelectionStore } from "./ui/selection-store";
 
 const SUGGESTIONS = ["Tintin", "Astérix", "Blake et Mortimer", "Spider-Man", "Batman", "Dragon Ball"];
 
@@ -19,6 +23,24 @@ const form = document.querySelector<HTMLFormElement>("#search-form")!;
 const input = document.querySelector<HTMLInputElement>("#q")!;
 const results = document.querySelector<HTMLElement>("#results")!;
 const suggestions = document.querySelector<HTMLElement>("#suggestions")!;
+const estimation = document.querySelector<HTMLElement>("#estimation")!;
+const selectionBar = document.querySelector<HTMLElement>("#selection-bar")!;
+
+const selection = new SelectionStore();
+
+function refreshEstimation(): void {
+  const result = estimateSelection(selection.list(), VERIFIED_SALES, { currency: "EUR" });
+  renderEstimation(estimation, selection, result);
+  syncSelectToggles(results, selection);
+  const n = selection.size;
+  selectionBar.hidden = n === 0;
+  selectionBar.replaceChildren(
+    h("span", {}, `${n} BD sélectionnée(s) · ${result.counts.estimated} estimée(s)`),
+    h("a", { href: "#estimation", class: "bar-link" }, "Voir l'estimation"),
+  );
+}
+selection.subscribe(refreshEstimation);
+refreshEstimation();
 
 let current: AbortController | null = null;
 
@@ -36,7 +58,7 @@ async function runSearch(text: string): Promise<void> {
   renderLoading(results, connectors.map((c) => c.sourceId));
   const response = await searchAll(connectors, trimmed, { signal: controller.signal });
   if (controller.signal.aborted) return;
-  renderResults(results, response);
+  renderResults(results, response, selection);
 }
 
 form.addEventListener("submit", (event) => {

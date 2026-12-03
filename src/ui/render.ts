@@ -2,6 +2,7 @@ import type { DocumentaryResult } from "../connectors/types";
 import { getSource, SOURCES, type SourceStatus } from "../core/sources";
 import type { SearchResponse, SourceOutcome } from "../services/search";
 import { h, safeUrl } from "./dom";
+import { resultKey, type SelectionStore } from "./selection-store";
 
 const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 
@@ -19,7 +20,7 @@ export function renderLoading(container: HTMLElement, sourceIds: readonly string
   );
 }
 
-export function renderResults(container: HTMLElement, response: SearchResponse): void {
+export function renderResults(container: HTMLElement, response: SearchResponse, selection: SelectionStore): void {
   const total = response.outcomes.reduce((n, o) => n + (o.status === "ok" ? o.results.length : 0), 0);
   const header = h(
     "p",
@@ -28,10 +29,10 @@ export function renderResults(container: HTMLElement, response: SearchResponse):
     response.query.isbn ? ` (ISBN ${response.query.isbn})` : "",
     ". Les résultats de chaque source sont présentés séparément et ne sont pas fusionnés.",
   );
-  container.replaceChildren(header, ...response.outcomes.map(renderOutcome));
+  container.replaceChildren(header, ...response.outcomes.map((o) => renderOutcome(o, selection)));
 }
 
-function renderOutcome(outcome: SourceOutcome): HTMLElement {
+function renderOutcome(outcome: SourceOutcome, selection: SelectionStore): HTMLElement {
   const source = getSource(outcome.sourceId);
   const title = h("h2", {}, source?.name ?? outcome.sourceId);
 
@@ -50,11 +51,11 @@ function renderOutcome(outcome: SourceOutcome): HTMLElement {
     "section",
     { class: "source-block" },
     title,
-    h("ul", { class: "result-list" }, ...outcome.results.map(renderResult)),
+    h("ul", { class: "result-list" }, ...outcome.results.map((r) => renderResult(r, selection))),
   );
 }
 
-function renderResult(result: DocumentaryResult): HTMLElement {
+function renderResult(result: DocumentaryResult, selection: SelectionStore): HTMLElement {
   const p = result.provenance;
   const cover = safeUrl(result.coverUrl);
   const link = safeUrl(p.externalUrl);
@@ -94,8 +95,28 @@ function renderResult(result: DocumentaryResult): HTMLElement {
         `Source : ${p.sourceName} · ${p.externalId} · récupéré le ${dateFmt.format(new Date(p.retrievedAt))} · licence : ${p.license} · `,
         link ? h("a", { href: link, target: "_blank", rel: "noopener noreferrer" }, "voir la fiche d'origine") : null,
       ),
+      // Une série regroupe plusieurs albums : on estime un album, pas une série.
+      result.entityType === "series" ? null : renderSelectToggle(result, selection),
     ),
   );
+}
+
+function renderSelectToggle(result: DocumentaryResult, selection: SelectionStore): HTMLElement {
+  const key = resultKey(result);
+  const checkbox = h("input", { type: "checkbox", "data-select-key": key });
+  checkbox.checked = selection.has(key);
+  checkbox.addEventListener("change", () => {
+    if (checkbox.checked) selection.add(result);
+    else selection.remove(key);
+  });
+  return h("label", { class: "select-toggle" }, checkbox, "Estimer cette BD");
+}
+
+/** Remet les cases à cocher des résultats en accord avec la sélection. */
+export function syncSelectToggles(container: HTMLElement, selection: SelectionStore): void {
+  for (const box of container.querySelectorAll<HTMLInputElement>("input[data-select-key]")) {
+    box.checked = selection.has(box.dataset.selectKey ?? "");
+  }
 }
 
 export function renderSourcesTable(container: HTMLElement): void {

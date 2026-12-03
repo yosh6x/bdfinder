@@ -129,6 +129,72 @@ th { color: var(--muted); font-weight: 600; border-top: 0; }
 
 .site-footer { padding: 24px 0 max(40px, env(safe-area-inset-bottom)); font-size: 0.85rem; }
 
+/* ---- Sélection et estimation ---- */
+#estimation, #sources, #results { scroll-margin-top: 64px; }
+
+.select-toggle {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 4px;
+  font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+.select-toggle input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+
+.estimation-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.link-button {
+  background: none; border: 0; padding: 8px 0; min-height: 40px; font: inherit; color: var(--accent);
+  cursor: pointer; text-decoration: underline; touch-action: manipulation;
+}
+.small { font-size: 0.85rem; }
+
+.selection-list { list-style: none; margin: 0; padding: 0; }
+.selection-item { border-top: 1px solid var(--border); padding: 14px 0; }
+.selection-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.selection-title > div { min-width: 0; overflow-wrap: anywhere; }
+.selection-fields {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: center;
+  margin: 10px 0 4px; max-width: 480px;
+}
+.selection-fields label { color: var(--muted); font-size: 0.9rem; }
+.selection-fields input, .selection-fields select {
+  min-width: 0; width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 1rem;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text);
+}
+
+.outcome { border-radius: var(--radius); padding: 10px 12px; margin: 8px 0; background: var(--bg); }
+.outcome p { margin: 6px 0 0; }
+.outcome.unknown, .outcome.insufficient { border-left: 3px solid var(--off); }
+.outcome.estimated { border-left: 3px solid var(--ok); }
+
+.confidence { display: inline-block; font-weight: 700; font-size: 0.85rem; }
+.confidence-high { color: var(--ok); }
+.confidence-medium { color: var(--warn); }
+.confidence-low { color: var(--accent); }
+.confidence-none { color: var(--off); }
+
+dl.range { grid-template-columns: repeat(5, max-content); grid-auto-flow: column; grid-template-rows: auto auto; gap: 0 18px; margin: 6px 0; }
+dl.range dd { font-variant-numeric: tabular-nums; font-weight: 600; }
+dl.range .range-mid { color: var(--accent); }
+
+.selection-total {
+  border: 2px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-top: 8px;
+}
+.selection-total h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.tally { margin: 0 0 6px; }
+.total-status { margin: 0 0 6px; font-weight: 600; }
+.total-status.partial { color: var(--warn); }
+
+.selection-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -2px 10px rgb(0 0 0 / 0.08);
+}
+.selection-bar[hidden] { display: none; }
+.bar-link {
+  background: var(--accent); color: var(--accent-text); border-radius: var(--radius); padding: 10px 14px;
+  font-weight: 600; text-decoration: none; white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center;
+}
+body:has(.selection-bar:not([hidden])) .site-footer { padding-bottom: 96px; }
+
 /* ---- Téléphone ---- */
 @media (max-width: 640px) {
   .site-header .wrap { min-height: 48px; gap: 8px; flex-wrap: nowrap; }
@@ -175,4 +241,9 @@ th { color: var(--muted); font-weight: 600; border-top: 0; }
   .site-header nav { gap: 0; }
   .site-header nav a { padding: 0 5px; font-size: 0.85rem; }
   .cover { width: 48px; height: 70px; }
+}
+
+@media (max-width: 640px) {
+  dl.range { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 45%) 1fr; gap: 2px 10px; }
+  .selection-bar { font-size: 0.9rem; }
 }
