@@ -160,3 +160,13 @@ if (initial) {
   void runSearch(initial);
 }
 showRoute(initialRoute);
+
+// Enregistre le service worker (site installable comme une application).
+// Uniquement sur la version construite : en développement, il gênerait le rechargement.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error: unknown) => {
+      console.warn("Service worker non enregistré :", error);
+    });
+  });
+}

@@ -29,6 +29,15 @@ PR, et publie `dist/` sur GitHub Pages à chaque push sur `main`.
 
 Le site est ensuite servi à `https://<compte>.github.io/bdfinder/`.
 
+### Application sur téléphone
+
+Le site est installable (manifeste `public/manifest.webmanifest`, service worker
+`public/sw.js`) : ajouté à l'écran d'accueil via « Installer l'application », il
+s'ouvre en plein écran, sans barre d'adresse. Le service worker sert la version
+en ligne en priorité et ne garde qu'une copie du site lui-même pour le mode hors
+connexion ; il n'intercepte jamais les appels aux sources externes. Les icônes de
+`public/icons/` sont produites par `python3 scripts/make-icons.py`.
+
 ## Ce qui est en place
 
 | Élément | Emplacement |
